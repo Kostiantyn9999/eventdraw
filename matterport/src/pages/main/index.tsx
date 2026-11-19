@@ -10,6 +10,7 @@ import RightControlPanel from "./RightControlPanel";
 import BottomControlPanel from "./BottomControlPanel";
 import TopControlPanel from "./TopControlPanel";
 import { AppContext } from "src/AppContext";
+import { canSelectDuringPlacement } from "src/media";
 import { Version } from "src/pages/main/Version";
 //@store
 import { RootState } from "models/store";
@@ -36,6 +37,7 @@ type IProps = {
   id?: string;
   building?: string;
   token?: string;
+  shared?: string;
 };
 
 type PageProps = ReturnType<typeof mapStateToProps> &
@@ -155,6 +157,10 @@ class MainScreen extends React.Component<PageProps, IState> {
           if (component.componentType === "mp.chair") {
             component.spyOnEvent(clickSpy);
           }
+
+          if (component.componentType === "mp.artImage" || component.componentType === "mp.artVideo") {
+            component.spyOnEvent(clickSpy);
+          }
         }
       };
 
@@ -249,7 +255,7 @@ class MainScreen extends React.Component<PageProps, IState> {
 
   itemSelected(node: MpSdk.Scene.INode, type: SHAPE) {
     // console.log(this.state.isLock);
-    if (this.state.isLock) {
+    if (this.state.isLock && canSelectDuringPlacement(this.context.scene, node)) {
       this.state.composerComponent.setActive(node.obj3D);
 
       this.setState({ selection: node });
@@ -341,6 +347,8 @@ class MainScreen extends React.Component<PageProps, IState> {
           ref={this.panelRef}
           items={shapes}
           node={this.state.selection}
+          project={this.props.shared ? `shared.${this.props.shared}` : `token.${this.props.token || testToken}`}
+          inputComponent={this.state.gestureComponent}
           onClose={this.onClose}
         />
         {isLock && (

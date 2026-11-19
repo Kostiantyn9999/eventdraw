@@ -5,5 +5,6 @@ export default [
   {
     path: sampleVideo,
     thumb: sampleImage,
+    aspectRatio: 960 / 540,
   },
 ];

@@ -184,7 +184,7 @@ export const getDimension = async (mat: string, id?: string) =>
     )}`
   );
 
-export const saveMatterportFile = async (file: File) => {
+export const saveMatterportFile = async (file: File, signal?: AbortSignal) => {
   const data = new FormData();
   data.append("file", file);
 
@@ -192,6 +192,7 @@ export const saveMatterportFile = async (file: File) => {
     `https://3d.eventdraw.com.au/eventdraw_api/public/api/upload`,
     data,
     {
+      signal,
       headers: {
         "Content-Type": "multipart/form-data;",
       },

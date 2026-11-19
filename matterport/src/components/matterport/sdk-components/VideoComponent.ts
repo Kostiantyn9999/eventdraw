@@ -1,5 +1,7 @@
 import { ComponentInteractionType, SceneComponent } from "./SceneComponent";
-import * as THREE from "three";
+import type * as THREE from "three";
+import { mediaReadUrl } from "src/media";
+import { MediaAttachmentTransform, ModelAttachment, ResolveModelComponent } from "./MediaAttachment";
 import { SHAPE } from "types/shape";
 
 type IInputs = {
@@ -8,13 +10,23 @@ type IInputs = {
   y: number;
   z: number;
   rotation: number;
+  pitch: number;
+  width: number;
+  height: number;
+  attachment: ModelAttachment | null;
 };
 
 export class VideoComponent extends SceneComponent {
-  private root: THREE.Object3D;
-  private video: HTMLVideoElement;
-  private texture: THREE.Texture;
-  private plane: THREE.Mesh;
+  private root!: THREE.Object3D;
+  private video?: HTMLVideoElement;
+  private plane?: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+
+  private mount: MediaAttachmentTransform;
+
+  constructor(resolve: ResolveModelComponent) {
+    super();
+    this.mount = new MediaAttachmentTransform(resolve);
+  }
 
   events = {
     [ComponentInteractionType.CLICK]: true,
@@ -27,6 +39,10 @@ export class VideoComponent extends SceneComponent {
     y: 0,
     z: 0,
     rotation: 0,
+    pitch: 0,
+    width: 1,
+    height: 1,
+    attachment: null,
   };
 
   onInit() {
@@ -36,72 +52,53 @@ export class VideoComponent extends SceneComponent {
     this.outputs.collider = this.root;
 
     this.createTexture();
+    this.onInputsUpdated();
   }
 
-  onInputsUpdated(previousInputs: IInputs) {
-    if (
-      previousInputs.x !== this.inputs.x ||
-      previousInputs.y !== this.inputs.y ||
-      previousInputs.z !== this.inputs.z
-    ) {
-      this.plane?.position.set(this.inputs.x, this.inputs.y, this.inputs.z);
-    }
+  onInputsUpdated() {
+    if (!this.plane) return;
+    const { x, y, z, rotation, pitch, width, height } = this.inputs;
+    this.plane.position.set(x, y, z);
+    this.plane.rotation.set(pitch * Math.PI / 180, rotation * Math.PI / 180, 0, "YXZ");
+    this.plane.scale.set(width, height, 1);
+  }
 
-    if (previousInputs.rotation !== this.inputs.rotation) {
-      if (this.plane)
-        this.plane.rotation.y = (this.inputs.rotation * Math.PI) / 180;
-    }
-    // if (previousInputs.position !== this.inputs.position) {
-    //   this.plan?.position.copy(this.inputs.position)
-    //   console.log(this.plan?.position)
-    // }
+  onTick() {
+    this.mount.update(this.root, this.inputs.attachment);
   }
 
   private createTexture() {
-    this.releaseTexture();
-
+    const { url } = this.inputs;
+    if (!url) return;
     const THREE = this.context.three;
-    if (!this.inputs.url && this.video) {
-      this.video.src = "";
-      return;
-    }
-
-    if (this.inputs.url instanceof HTMLVideoElement) {
-      this.video = this.inputs.url;
-    } else {
+    if (typeof url === "string") {
       this.video = this.createVideoElement();
-
-      if (typeof this.inputs.url === "string") {
-        this.video.src = this.inputs.url;
-      } else {
-        this.video.srcObject = this.inputs.url;
-      }
-
-      this.video.load();
+      this.video.src = mediaReadUrl(url);
+    } else {
+      this.video = url;
     }
+    const texture = new THREE.VideoTexture(this.video);
+    this.video.play().catch(() => {});
 
-    this.texture = new THREE.VideoTexture(this.video);
-    this.texture.minFilter = THREE.LinearFilter;
-    this.texture.magFilter = THREE.LinearFilter;
-    this.texture.format = THREE.RGBFormat;
-
-    this.video.play();
-
-    const geometry = new THREE.PlaneBufferGeometry();
+    const geometry = new THREE.PlaneGeometry();
     const material = new THREE.MeshBasicMaterial({
-      map: this.texture,
+      map: texture,
       side: THREE.DoubleSide,
     });
-    this.plane = new THREE.Mesh(geometry, material);
-    this.root.add(this.plane);
+    const plane = new THREE.Mesh(geometry, material);
+    this.root.add(plane);
+    this.plane = plane;
   }
 
-  onDestory() {}
-
-  releaseTexture() {
-    if (this.texture) {
-      this.texture.dispose();
+  onDestroy() {
+    if (this.video && typeof this.inputs.url === "string") {
+      this.video.pause();
+      this.video.removeAttribute("src");
+      this.video.load();
     }
+    this.plane?.material.map?.dispose();
+    this.plane?.material.dispose();
+    this.plane?.geometry.dispose();
   }
 
   private createVideoElement() {
@@ -110,6 +107,7 @@ export class VideoComponent extends SceneComponent {
     video.autoplay = true;
     video.muted = true;
     video.loop = true;
+    video.playsInline = true;
 
     return video;
   }
@@ -125,6 +123,3 @@ export class VideoComponent extends SceneComponent {
 }
 
 export const artVideoType = "mp.artVideo";
-export const makeArtVideo = function () {
-  return new VideoComponent();
-};

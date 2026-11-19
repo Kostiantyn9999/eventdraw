@@ -30,7 +30,10 @@ class Scene implements IScene {
     });
 
     // setTimeout(async () => {
-    await initComponents(sdk);
+    await initComponents(sdk, ({ nodeId, componentIndex }) => {
+      const host = this._objects.find(node => node.id === nodeId);
+      if (host) return Array.from(host.componentIterator())[componentIndex];
+    });
     this.startPosition = await sdk.Camera.getPose();
     const iframeElement = document.getElementById("sdk-iframe-overlay");
     iframeElement?.remove()
@@ -110,6 +113,16 @@ class Scene implements IScene {
 
   getObjects(): Array<MpSdk.Scene.INode> {
     return this._objects;
+  }
+
+  addObject(node: MpSdk.Scene.INode) {
+    if (!this._objects.includes(node)) this._objects.push(node);
+  }
+
+  removeObject(node: MpSdk.Scene.INode) {
+    const index = this._objects.indexOf(node);
+    if (index !== -1) this._objects.splice(index, 1);
+    node.stop();
   }
 
   setAvailableModels(availableModels: IModel[]) {

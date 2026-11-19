@@ -1,105 +1,47 @@
-import React, { ChangeEvent, useContext, useRef } from "react";
-import { Box, Button, Grid, Image } from "grommet";
-import _ from "lodash";
-
+import React, { ChangeEvent, useRef } from "react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faUpload } from "@fortawesome/free-solid-svg-icons";
 import preArts from "src/constants/preArts";
-import colors from "src/constants/color";
-import { EventDrawContext } from "src/components/context";
-import { MpSdk } from "bundle/sdk";
-import { AppContext } from "src/AppContext";
+import type { ProjectMediaItem } from "src/projectMedia";
+import UploadedMediaList from "./UploadedMediaList";
+import "./media-picker.css";
 
-type Props = {};
+export type MediaPickerProps = {
+  items: ProjectMediaItem[];
+  disabled: boolean;
+  onSelect: (source: File | string | ProjectMediaItem) => void;
+};
 
-const ArtImporter = (props: Props) => {
-  const imagePickerRef = useRef<HTMLInputElement | null>(null);
-  const { data } = useContext(EventDrawContext);
-  const appContext = useContext(AppContext);
-
-  const createModel = () => {
-    imagePickerRef.current?.click();
-  };
-
-  const onImageFilesPicked = (event: ChangeEvent<HTMLInputElement>) => {
-    console.log(event.target.files);
-  };
-
-  const onCreateArt = async (mat: { path: string }) => {
-    if (appContext.sdk && appContext.scene.spy) {
-      const [sceneObject] = await appContext.sdk.sdk.Scene.createObjects(1);
-      const node = sceneObject.addNode("node");
-      let addedComponent: MpSdk.Scene.IComponent | null = node.addComponent(
-        "mp.artImage",
-        {
-          url: mat.path,
-        }
-      );
-
-      addedComponent.spyOnEvent(appContext.scene.spy);
-      node.start();
-
-      appContext.sdk.sdk.Pointer.intersection.subscribe((intersectionData) => {
-        if (addedComponent && addedComponent.inputs) {
-          addedComponent.inputs.x = intersectionData.position.x;
-          addedComponent.inputs.y = intersectionData.position.y;
-          addedComponent.inputs.z = intersectionData.position.z;
-        }
-      });
-
-      window.addEventListener("blur", async () => {
-        console.log(document.activeElement);
-        if (document.activeElement === document.getElementById("sdk-iframe")) {
-          addedComponent = null;
-        }
-      });
-    }
-  };
-
-  const renderImages = () => {
-    return _.map(preArts, (mat, index) => (
-      <Box
-        key={index}
-        height={{ max: "50px" }}
-        onClick={() => onCreateArt(mat)}
-      >
-        <Image fit="contain" src={mat.path} />
-      </Box>
-    ));
+const ArtImporter = ({ items, disabled, onSelect }: MediaPickerProps) => {
+  const pickerRef = useRef<HTMLInputElement>(null);
+  const onFilesPicked = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file) onSelect(file);
   };
 
   return (
-    <Box pad={{ vertical: "small" }}>
-      <Box pad={{ vertical: "small" }}>
-        <Button
-          label="Upload your Art Image"
-          primary
-          color={colors.AQUA_MARINE}
-          onClick={createModel}
-          style={{
-            fontSize: "12px",
-            color: "#888888",
-            border: "solid 1px #888888",
-            background: "transparent",
-          }}
-        />
-        <input
-          type="file"
-          ref={imagePickerRef}
-          style={{ display: "none" }}
-          onChange={onImageFilesPicked}
-          accept=".png"
-        />
-        <Box pad={{ vertical: "small" }}>
-          <Grid
-            columns={{
-              count: 4,
-              size: "auto",
-            }}
-          >
-            {renderImages()}
-          </Grid>
-        </Box>
-      </Box>
-    </Box>
+    <div className="media-picker">
+      <button type="button" className="media-picker-upload" disabled={disabled} onClick={() => pickerRef.current?.click()}>
+        <FontAwesomeIcon icon={faUpload as any} aria-hidden="true" />
+        Upload image
+      </button>
+      <input ref={pickerRef} type="file" hidden accept=".png,.jpg,.jpeg,.webp" onChange={onFilesPicked} />
+
+      <UploadedMediaList kind="image" items={items} disabled={disabled} onSelect={onSelect} />
+
+      <section>
+        <h3>Samples</h3>
+        <div className="media-picker-samples">
+          {preArts.map((sample, index) => (
+            <button key={sample.path} type="button" className="media-picker-sample" disabled={disabled}
+              onClick={() => onSelect(sample.path)} aria-label={`Place sample image ${index + 1}`}>
+              <img src={sample.path} alt="" />
+            </button>
+          ))}
+        </div>
+      </section>
+    </div>
   );
 };
 

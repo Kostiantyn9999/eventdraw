@@ -1,3 +1,6 @@
+import type * as THREE from "three";
+import { mediaReadUrl } from "src/media";
+import { MediaAttachmentTransform, ModelAttachment, ResolveModelComponent } from "./MediaAttachment";
 import { SHAPE } from "types/shape";
 import { ComponentInteractionType, SceneComponent } from "./SceneComponent";
 
@@ -7,12 +10,22 @@ type IInput = {
   y: number;
   z: number;
   rotation: number;
-  // position: { x: number; y: number; z: number };
+  pitch: number;
+  width: number;
+  height: number;
+  attachment: ModelAttachment | null;
 };
 
 export class ArtImageComponent extends SceneComponent {
-  root: any;
-  plan: THREE.Mesh | null = null;
+  private root!: THREE.Object3D;
+  private plane?: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+
+  private mount: MediaAttachmentTransform;
+
+  constructor(resolve: ResolveModelComponent) {
+    super();
+    this.mount = new MediaAttachmentTransform(resolve);
+  }
 
   events = {
     [ComponentInteractionType.CLICK]: true,
@@ -25,6 +38,10 @@ export class ArtImageComponent extends SceneComponent {
     y: 0,
     z: 0,
     rotation: 0,
+    pitch: 0,
+    width: 1,
+    height: 1,
+    attachment: null,
   };
 
   onInit() {
@@ -34,34 +51,49 @@ export class ArtImageComponent extends SceneComponent {
     this.outputs.collider = this.root;
 
     this.createArtPlane();
+    this.onInputsUpdated();
   }
 
-  onInputsUpdated(previousInputs: IInput) {
-    if (
-      previousInputs.x !== this.inputs.x ||
-      previousInputs.y !== this.inputs.y ||
-      previousInputs.z !== this.inputs.z
-    ) {
-      this.plan?.position.set(this.inputs.x, this.inputs.y, this.inputs.z);
-    }
+  onInputsUpdated() {
+    if (!this.plane) return;
+    const { x, y, z, rotation, pitch, width, height } = this.inputs;
+    this.plane.position.set(x, y, z);
+    this.plane.rotation.set(pitch * Math.PI / 180, rotation * Math.PI / 180, 0, "YXZ");
+    this.plane.scale.set(width, height, 1);
+  }
 
-    if (previousInputs.rotation !== this.inputs.rotation) {
-      if (this.plan)
-        this.plan.rotation.y = (this.inputs.rotation * Math.PI) / 180;
-    }
+  onTick() {
+    this.mount.update(this.root, this.inputs.attachment);
   }
 
   createArtPlane() {
     const THREE = this.context.three;
 
-    const texture = new THREE.TextureLoader().load(this.inputs.url);
-    const geometry = new THREE.PlaneBufferGeometry();
+    if (!this.inputs.url) return;
+    const url = mediaReadUrl(this.inputs.url);
+    const texture = new THREE.TextureLoader().load(url, (map: THREE.Texture) => {
+      const { width, height } = map.image;
+      if (!this.context.renderer.capabilities.isWebGL2 &&
+          (!THREE.MathUtils.isPowerOfTwo(width) || !THREE.MathUtils.isPowerOfTwo(height))) {
+        map.minFilter = THREE.LinearFilter;
+        map.generateMipmaps = false;
+      }
+    });
+    const geometry = new THREE.PlaneGeometry();
     const material = new THREE.MeshBasicMaterial({
       map: texture,
       side: THREE.DoubleSide,
+      transparent: true,
     });
-    this.plan = new THREE.Mesh(geometry, material);
-    this.root.add(this.plan);
+    const plane = new THREE.Mesh(geometry, material);
+    this.root.add(plane);
+    this.plane = plane;
+  }
+
+  onDestroy() {
+    this.plane?.material.map?.dispose();
+    this.plane?.material.dispose();
+    this.plane?.geometry.dispose();
   }
 
   onEvent(eventType: string, eventData: unknown) {
@@ -75,6 +107,3 @@ export class ArtImageComponent extends SceneComponent {
 }
 
 export const artImageType = "mp.artImage";
-export const makeArtImage = function () {
-  return new ArtImageComponent();
-};

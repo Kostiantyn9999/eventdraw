@@ -1,1 +1,1 @@
-export const PROJECT_VERSION = "4.4.3";
+export const PROJECT_VERSION = "4.4.4";

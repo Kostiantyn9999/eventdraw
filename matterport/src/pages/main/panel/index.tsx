@@ -14,6 +14,8 @@ export type PanelType = "shape" | "art" | "video" | "wall";
 
 type Props = {
   node: MpSdk.Scene.INode | null;
+  project: string;
+  inputComponent: MpSdk.Scene.IComponent | null;
   items?: { [id: string]: IShape };
   setItems?: (v: any) => void;
   onClose: () => void;
@@ -29,7 +31,7 @@ type PanelHandle = {
 type SlidingLeftLayerHandle = React.ElementRef<typeof SlidingLeftLayer>;
 
 const Panel = React.forwardRef<PanelHandle, Props>(
-  ({ node, items, setItems, onClose }, ref) => {
+  ({ node, project, inputComponent, items, setItems, onClose }, ref) => {
     const panelRef = useRef<SlidingLeftLayerHandle>(null);
     const [color, setColor] = useState<string>("");
 
@@ -43,7 +45,7 @@ const Panel = React.forwardRef<PanelHandle, Props>(
             <SettingShape node={node} type={selectShapeType} onClose={close} />
           );
         case "art":
-          return <SettingArt onClose={close} />;
+          return <SettingArt key={project} project={project} inputComponent={inputComponent} onClose={close} />;
         case "wall":
           return <SettingWall onClose={close} />;
         default:

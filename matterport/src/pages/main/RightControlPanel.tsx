@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Box, Button, Image, Layer, Text } from "grommet";
 import { ReactComponent as ShapeIcon } from "assets/images/ectable_white.svg";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faEye } from "@fortawesome/free-solid-svg-icons";
+import { faEye, faImage } from "@fortawesome/free-solid-svg-icons";
 import wallImg from "assets/images/wall_setting.svg";
 
 const SettingButton = ({
@@ -84,6 +84,14 @@ const RightControlPanel = ({
           <SettingButton tip="Transparent" onClick={clickTransparent}>
             <FontAwesomeIcon
               icon={faEye as any}
+              style={{ width: "28px", height: "28px" }}
+              color="#ffffff"
+            />
+          </SettingButton>
+          <SettingButton tip="Images and videos" onClick={openArt}>
+            <FontAwesomeIcon
+              title="Images and videos"
+              icon={faImage as any}
               style={{ width: "28px", height: "28px" }}
               color="#ffffff"
             />

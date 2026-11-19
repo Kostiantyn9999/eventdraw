@@ -32,6 +32,10 @@ export interface IScene {
 
   getObjects(): Array<MpSdk.Scene.INode>;
 
+  addObject(node: MpSdk.Scene.INode): void;
+
+  removeObject(node: MpSdk.Scene.INode): void;
+
   serialize(): Promise<string>;
 
   deserialize(

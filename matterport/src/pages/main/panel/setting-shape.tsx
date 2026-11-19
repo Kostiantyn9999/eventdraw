@@ -1,5 +1,7 @@
 import React, { useContext, useEffect, useState } from "react";
 import { Box, Text } from "grommet";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faTrashAlt } from "@fortawesome/free-solid-svg-icons";
 import { MpSdk } from "bundle/sdk";
 
 import PanelHeader from "src/components/panel/PanelHeader";
@@ -15,12 +17,90 @@ import CheckboxPane from "./checkbox-pane";
 import ResetButton from "./ResetButton";
 import { AppContext } from "src/AppContext";
 import TableChairModel from "./chair-model";
+import { MediaPanel, MediaPanelHeader } from "./MediaPanel";
+import "./media-properties.css";
 
 type Props = {
   node: MpSdk.Scene.INode | null;
   type: SHAPE;
   onClose: VoidFunction;
 };
+
+type MediaInputs = Pick<ArtImageComponent["inputs"], "width" | "height" | "rotation">;
+
+function displayMeasure(value: number, decimals: number) {
+  const rounded = Number(value.toFixed(decimals));
+  return String(rounded === 0 && value !== 0 ? Number(value.toPrecision(2)) : rounded);
+}
+
+function MediaProperties({ inputs, kind, onRemove }: {
+  inputs: MediaInputs;
+  kind: "Image" | "Video";
+  onRemove: VoidFunction;
+}) {
+  const [fields, setFields] = useState(() => ({
+    width: displayMeasure(inputs.width, 2),
+    height: displayMeasure(inputs.height, 2),
+    rotation: displayMeasure(inputs.rotation, 1),
+  }));
+
+  const updateField = (field: keyof MediaInputs, input: HTMLInputElement) => {
+    const { value, valueAsNumber } = input;
+    setFields(previous => ({ ...previous, [field]: value }));
+    if (Number.isFinite(valueAsNumber) && (field === "rotation" || valueAsNumber > 0)) {
+      inputs[field] = valueAsNumber;
+    }
+  };
+
+  const numberField = (field: keyof MediaInputs, label: string) => {
+    const angle = field === "rotation";
+    return (
+      <label className={angle ? "media-property media-property-angle" : "media-property"}>
+        <span>{label}</span>
+        <span className="media-property-value">
+          <input
+            type="number"
+            aria-label={label + (angle ? " in degrees" : " in meters")}
+            step={angle ? "0.1" : "0.01"}
+            min={angle ? undefined : 0}
+            value={fields[field]}
+            onChange={event => updateField(field, event.currentTarget)}
+            onBlur={() => setFields(previous => ({
+              ...previous, [field]: displayMeasure(inputs[field], angle ? 1 : 2),
+            }))}
+          />
+          <span aria-hidden="true">{angle ? "°" : "m"}</span>
+        </span>
+      </label>
+    );
+  };
+
+  const angle = inputs.rotation;
+  const sliderAngle = angle >= 0 && angle <= 360 ? angle : ((angle % 360) + 360) % 360;
+  return (
+    <div className="media-panel-body media-properties">
+      <div className="media-property-dimensions">
+        {numberField("width", "Width")}
+        {numberField("height", "Height")}
+      </div>
+      <div className="media-property-rotation">
+        {numberField("rotation", "Rotation")}
+        <input
+          className="media-property-slider"
+          type="range" aria-label="Adjust rotation" min="0" max="360" step="0.1"
+          value={sliderAngle} aria-valuetext={displayMeasure(sliderAngle, 1) + " degrees"}
+          onChange={event => updateField("rotation", event.currentTarget)}
+        />
+      </div>
+      <div className="media-property-actions">
+        <button className="media-property-remove" type="button" onClick={onRemove}>
+          <FontAwesomeIcon icon={faTrashAlt as any} aria-hidden="true" />
+          Remove {kind.toLowerCase()}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 const SettingShape = ({ node, type, onClose }: Props) => {
   const { scene } = useContext(AppContext);
@@ -32,7 +112,6 @@ const SettingShape = ({ node, type, onClose }: Props) => {
   const [baseElevation, setBaseElevation] = useState<number>(0);
   const [color, setColor] = useState<string>("#ffffff");
   const [chairColor, setChairColor] = useState<string>("#ffffff");
-  const [rotation, setRotation] = useState<number>(0);
 
   useEffect(() => {
     if (node) {
@@ -165,29 +244,24 @@ const SettingShape = ({ node, type, onClose }: Props) => {
     }
   }
 
-  const setRotationAngle = (v: number) => {
-    if (node) {
-      const componentIterator = node.componentIterator();
-
-      for (const component of componentIterator) {
-        if (type === SHAPE.ART) {
-          if (component.componentType === "mp.artImage") {
-            
-            (component as ArtImageComponent).inputs.rotation = v;
-          }
-        }
-
-        if (type === SHAPE.VIDEO) {
-          if (component.componentType === "mp.artVideo") {
-            
-            (component as ArtImageComponent).inputs.rotation = v;
-          }
-        }
-      }
-
-      setRotation(v);
-    }
-  };
+  if (type === SHAPE.ART || type === SHAPE.VIDEO) {
+    const kind = type === SHAPE.ART ? "Image" : "Video";
+    const mediaType = type === SHAPE.ART ? "mp.artImage" : "mp.artVideo";
+    const component = node && Array.from(node.componentIterator()).find(item => item.componentType === mediaType);
+    return (
+      <MediaPanel>
+        <MediaPanelHeader title={kind + " properties"} onClose={onClose} />
+        {node && component && (
+          <MediaProperties
+            key={node.id + mediaType}
+            inputs={(component as ArtImageComponent).inputs}
+            kind={kind}
+            onRemove={() => { scene.removeObject(node); onClose(); }}
+          />
+        )}
+      </MediaPanel>
+    );
+  }
 
   const renderContent = () => {
     switch (type) {
@@ -240,28 +314,6 @@ const SettingShape = ({ node, type, onClose }: Props) => {
               border="horizontal"
               checked={isHideTableNumber}
               onChange={setIsHideTableNumber}
-            />
-          </>
-        );
-      case SHAPE.ART:
-        return (
-          <>
-            <InputRangePane
-              title="Rotation Angle"
-              val={rotation}
-              setVal={setRotationAngle}
-              maxVal={360}
-            />
-          </>
-        );
-      case SHAPE.VIDEO:
-        return (
-          <>
-            <InputRangePane
-              title="Rotation Angle"
-              val={rotation}
-              setVal={setRotationAngle}
-              maxVal={360}
             />
           </>
         );
