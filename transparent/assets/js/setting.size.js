@@ -35,7 +35,7 @@ var SettingSize = function (param1, param2, param3, param4) {
     $("#btn-setting-pos-size").click(() => {
       $(".sidebar").css("width", "0");
       document.getElementById("setting-pos-size").style.width = "250px";
-      this.readySetHeight = true;
+      main.updateSelectionState();
 
       //     this.groupList.forEach(element => {
       //         // console.log(element);
@@ -63,6 +63,7 @@ var SettingSize = function (param1, param2, param3, param4) {
       main.toggleTransparent = !main.toggleTransparent;
       main.updateTransparent();
     });
+    $("#btn-all-transparent").attr("aria-pressed", String(main.toggleTransparent));
     
     $("#btn-close-pos-size").click(() => {
       this.readySetHeight = false;
@@ -77,7 +78,7 @@ var SettingSize = function (param1, param2, param3, param4) {
         min: [0],
         max: [20],
       },
-      connect: true,
+      connect: [true, false],
     });
 
     main.heightSlider = document.getElementById("slider-height-handles");
@@ -87,7 +88,7 @@ var SettingSize = function (param1, param2, param3, param4) {
         min: [0.1],
         max: [10],
       },
-      connect: true,
+      connect: [true, false],
       // tooltips: true,
     });
 
@@ -98,7 +99,7 @@ var SettingSize = function (param1, param2, param3, param4) {
         min: [0],
         max: [1],
       },
-      connect: true,
+      connect: [true, false],
     });
 
     main.elevationSlider.noUiSlider.on("update", function () {
@@ -152,8 +153,9 @@ var SettingSize = function (param1, param2, param3, param4) {
 
       main.selectionMode = checked ? ALL_MODE : ONE_MODE;
 
+      const selectedModel = main.selectedModel;
       main.unSelectedModels();
-      main.setSelectedModel(main.selectedModel);
+      if (selectedModel) main.setSelectedModel(selectedModel);
     });
 
     $("#btn-reset-size").click(() => {
@@ -224,11 +226,8 @@ var SettingSize = function (param1, param2, param3, param4) {
         layout: "hex",
         submit: 0,
         colorScheme: "light",
+        color: "dddddd",
         onChange: function (hsb, hex, rgb) {
-          $("#table-color-picker")
-            .val(hex)
-            .css("border-color", "#" + hex);
-
           main.selectedModels.forEach((e) => {
             const property = e.data.setProperty();
             if (e.data) {
@@ -241,7 +240,7 @@ var SettingSize = function (param1, param2, param3, param4) {
         },
       })
       .keyup(function () {
-        $(this).colpickSetColor(this.value);
+        if (typeof this.value === "string") $(this).colpickSetColor(this.value);
       });
 
     $("#chair-color-picker")
@@ -249,11 +248,8 @@ var SettingSize = function (param1, param2, param3, param4) {
         layout: "hex",
         submit: 0,
         colorScheme: "light",
+        color: "dddddd",
         onChange: function (hsb, hex, rgb) {
-          $("#chair-color-picker")
-            .val(hex)
-            .css("border-color", "#" + hex);
-
           main.selectedModels.forEach((e) => {
             const property = e.data.setProperty();
             if (e.data) {
@@ -266,8 +262,10 @@ var SettingSize = function (param1, param2, param3, param4) {
         },
       })
       .keyup(function () {
-        $(this).colpickSetColor(this.value);
+        if (typeof this.value === "string") $(this).colpickSetColor(this.value);
       });
+
+    TransparentPickers.syncSolid("#table-color-picker, #chair-color-picker", "dddddd");
 
     $("#btn-reset-table-color").click(() => {
       main.selectedModels.forEach((e) => {
@@ -348,6 +346,7 @@ var SettingSize = function (param1, param2, param3, param4) {
   };
 
   main.updateTransparent = function () {
+    $("#btn-all-transparent").attr("aria-pressed", String(main.toggleTransparent));
     main.groupList.forEach((element) => {
       if (element.children) {
         for (let i = 0; i < element.children.length; i++) {
@@ -444,7 +443,13 @@ var SettingSize = function (param1, param2, param3, param4) {
           main.setMaterialEditor.setModelsInfo(main.store.getShapesInfo());
           main.setMaterialEditor.setActiveShape(main.selectedModels[0]);
         } else {
+          main.setMaterialEditor.activedModel = null;
+          main.setMaterialEditor.selectModels = [];
         }
+        if (!main.isFirstSet && !main.selectedModels.some(function (entry) { return entry.data === main.selectedModel; })) {
+          main.selectedModel = main.selectedModels.length ? main.selectedModels[0].data : null;
+        }
+        main.updateSelectionState();
       });
   };
 
@@ -499,11 +504,16 @@ var SettingSize = function (param1, param2, param3, param4) {
   };
 
   main.setSelectedModel = function (model) {
+    if (!model) {
+      main.unSelectedModels();
+      return;
+    }
     // console.log("setSelectedModel", model);
     main.isFirstSet = true;
     main.selectedModel = model;
     if (main.selectedModel.isTableType()) {
       $("#table-control").show();
+      main.syncTableColors(model.getProperty(), model);
     } else {
       $("#table-control").hide();
     }
@@ -532,12 +542,15 @@ var SettingSize = function (param1, param2, param3, param4) {
       });
     }
 
+    $(".sidebar").css("width", "0");
     document.getElementById("setting-pos-size").style.width = "250px";
     main.isFirstSet = false;
+    main.updateSelectionState();
   };
 
   main.unSelectedModels = function (model) {
-    $("#group-shape-lists").jstree().deselect_all(true);
+    const tree = $("#group-shape-lists").jstree(true);
+    if (tree) tree.deselect_all(true);
 
     main.selectedModels.forEach((selModel) => {
       // console.log(selModel);
@@ -552,9 +565,26 @@ var SettingSize = function (param1, param2, param3, param4) {
     });
 
     main.selectedModels = [];
-
-    document.getElementById("setting-pos-size").style.width = 0;
+    main.selectedModel = null;
+    main.setMaterialEditor.activedModel = null;
+    main.setMaterialEditor.selectModels = [];
+    // Deselecting changes the inspector contents, not the viewport layout.
+    // Only an explicit collapse or switching panels changes its open width.
+    main.updateSelectionState();
     $(".colpick").hide();
+  };
+
+  main.updateSelectionState = function () {
+    const panel = document.getElementById("setting-pos-size");
+    const hasSelection = main.selectedModels.length > 0;
+    main.readySetHeight = hasSelection;
+    panel.classList.toggle("is-selection-empty", !hasSelection);
+    panel.querySelectorAll(".panel-body > *").forEach(function (section) {
+      const isEmptyState = section.classList.contains("shape-selection-empty");
+      const inactive = isEmptyState ? hasSelection : !hasSelection;
+      section.inert = inactive;
+      section.setAttribute("aria-hidden", String(inactive));
+    });
   };
 
   main.fireOnChangedShapeBaseElevation = (callback) => {
@@ -616,6 +646,26 @@ var SettingSize = function (param1, param2, param3, param4) {
   main.fnChangeTableProperty = (element, property) => {
     const selectedMesh = element.data;
     selectedMesh.setProperty(property);
+    main.syncTableColors(selectedMesh.getProperty(), selectedMesh);
+  };
+
+  main.syncTableColors = function (property, model) {
+    property = property || {};
+    function materialColor(object, name) {
+      let color;
+      if (object) object.traverse(function (child) {
+        if (color || !child.isMesh || (name && child.name !== name) || !child.material.color) return;
+        // Selection highlighting on unlit meshes temporarily replaces color.
+        color = !child.material.emissive && child.currentHex !== undefined
+          ? new THREE.Color(child.currentHex).getHexString()
+          : child.material.color.getHexString();
+      });
+      return color;
+    }
+    const table = property.table || materialColor(model && model.tableMesh);
+    const chair = property.chair || materialColor(model && model.group, "3DVG_Banquet_Chair_3");
+    if (table) TransparentPickers.syncSolid("#table-color-picker", table);
+    if (chair) TransparentPickers.syncSolid("#chair-color-picker", chair);
   };
 
   main.fnInitElevationElement = (height) => {
@@ -631,7 +681,7 @@ var SettingSize = function (param1, param2, param3, param4) {
         min: [0],
         max: [2 * height],
       },
-      connect: true,
+      connect: [true, false],
     });
 
     main.elevationSlider.noUiSlider.on("update", function () {
@@ -655,5 +705,6 @@ var SettingSize = function (param1, param2, param3, param4) {
   };
 
   main.init();
+  main.updateSelectionState();
   main.setIsLock(true);
 };

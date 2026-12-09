@@ -203,7 +203,7 @@ var LightControl = function () {
   ];
 
   main.fnInit = function () {
-    $("#accordion").accordion();
+    $("#accordion").accordion({ heightStyle: "content", collapsible: true });
 
     main.fnInitSlider();
     main.fnInitThemeList();
@@ -234,25 +234,15 @@ var LightControl = function () {
     };
 
     $("#btn-reset-theme").click(() => {
-      // console.log(main.light1, main.light2, main.light3)
-      main.light1.color.setRGB(
-        initColorTheme.light1.r / 256,
-        initColorTheme.light1.g / 256,
-        initColorTheme.light1.b / 256
-      );
-      main.light2.color.setRGB(
-        initColorTheme.light2.r / 256,
-        initColorTheme.light2.g / 256,
-        initColorTheme.light2.b / 256
-      );
-      main.light3.color.setRGB(
-        initColorTheme.light3.r / 256,
-        initColorTheme.light3.g / 256,
-        initColorTheme.light3.b / 256
-      );
-      main.light1.intensity = initColorTheme.light1.intensity;
-      main.light2.intensity = initColorTheme.light2.intensity;
-      main.light3.intensity = initColorTheme.light3.intensity;
+      const theme = {};
+      [1, 2, 3].forEach((index) => {
+        const light = initColorTheme['light' + index];
+        theme['light' + index] = {
+          r: light.r, g: light.g, b: light.b,
+          intensity: light.intensity / (index === 1 ? 0.3 : 1) * 100,
+        };
+      });
+      main.fnChangeTheme(theme);
     });
   };
 
@@ -272,21 +262,16 @@ var LightControl = function () {
   };
 
   main.fnChangeTheme = function (theme) {
-    $("#light1-red").val(theme.light1.r);
-    $("#light1-green").val(theme.light1.g);
-    $("#light1-blue").val(theme.light1.b);
-
-    $("#light2-red").val(theme.light2.r);
-    $("#light2-green").val(theme.light2.g);
-    $("#light2-blue").val(theme.light2.b);
-
-    $("#light3-red").val(theme.light3.r);
-    $("#light3-green").val(theme.light3.g);
-    $("#light3-blue").val(theme.light3.b);
-
-    $("#light1-intensity").val(theme.light1.intensity);
-    $("#light2-intensity").val(theme.light2.intensity);
-    $("#light3-intensity").val(theme.light3.intensity);
+    [1, 2, 3].forEach((index) => {
+      const light = theme['light' + index];
+      const values = { red: light.r, green: light.g, blue: light.b, intensity: light.intensity };
+      Object.keys(values).forEach((channel) => {
+        const range = document.getElementById('light' + index + '-' + channel);
+        range.value = values[channel];
+        document.getElementById('light' + index + '-t-' + channel).value = range.value;
+        range.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    });
 
     main.setLight1Color();
     main.setLight2Color();
@@ -452,22 +437,22 @@ var LightControl = function () {
     const g = 255;
     const b = 255;
 
-    $("#light1-red").change(function (e) {
+    $("#light1-red").on("input change", function (e) {
       $("#light1-t-red").val(e.target.value);
       main.setLight1Color();
     });
 
-    $("#light1-green").change(function (e) {
+    $("#light1-green").on("input change", function (e) {
       $("#light1-t-green").val(e.target.value);
       main.setLight1Color();
     });
 
-    $("#light1-blue").change(function (e) {
+    $("#light1-blue").on("input change", function (e) {
       $("#light1-t-blue").val(e.target.value);
       main.setLight1Color();
     });
 
-    $("#light1-intensity").change(function (e) {
+    $("#light1-intensity").on("input change", function (e) {
       $("#light1-t-intensity").val(e.target.value);
       main.setLight1Intensity();
     });
@@ -547,22 +532,22 @@ var LightControl = function () {
     main.light2.position.set(x, y, z);
     main.light2.intensity = 0.3;
 
-    $("#light2-red").change(function (e) {
+    $("#light2-red").on("input change", function (e) {
       $("#light2-t-red").val(e.target.value);
       main.setLight2Color();
     });
 
-    $("#light2-green").change(function (e) {
+    $("#light2-green").on("input change", function (e) {
       $("#light2-t-green").val(e.target.value);
       main.setLight2Color();
     });
 
-    $("#light2-blue").change(function (e) {
+    $("#light2-blue").on("input change", function (e) {
       $("#light2-t-blue").val(e.target.value);
       main.setLight2Color();
     });
 
-    $("#light2-intensity").change(function (e) {
+    $("#light2-intensity").on("input change", function (e) {
       $("#light2-t-intensity").val(e.target.value);
       main.setLight2Intensity();
     });
@@ -604,22 +589,22 @@ var LightControl = function () {
 
     main.light3.position.set(x, y, z);
 
-    $("#light3-red").change(function (e) {
+    $("#light3-red").on("input change", function (e) {
       $("#light3-t-red").val(e.target.value);
       main.setLight3Color();
     });
 
-    $("#light3-green").change(function (e) {
+    $("#light3-green").on("input change", function (e) {
       $("#light3-t-green").val(e.target.value);
       main.setLight3Color();
     });
 
-    $("#light3-blue").change(function (e) {
+    $("#light3-blue").on("input change", function (e) {
       $("#light3-t-blue").val(e.target.value);
       main.setLight3Color();
     });
 
-    $("#light3-intensity").change(function (e) {
+    $("#light3-intensity").on("input change", function (e) {
       $("#light3-t-intensity").val(e.target.value);
       main.setLight3Intensity();
     });

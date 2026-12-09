@@ -32,6 +32,7 @@ const PlanViewer = function (parameter) {
 
   main.tempV = new THREE.Vector3();
   main.isDragObj = false;
+  main.objectDragPointerId = null;
   main.isMouseDown = false;
   main.isPan = false;
   main.isLock = true;
@@ -79,7 +80,7 @@ const PlanViewer = function (parameter) {
     main.fnInitElement();
     main.fnInitControl();
 
-    main.msmControl = new MeasurementControl(main.scene, main.camera, main.screen_width, main.screen_height);
+    main.msmControl = new MeasurementControl(main.scene, main.camera, main.screen_width, main.screen_height, main.renderer.domElement);
 
     // main.fnLoadBuilding();
 
@@ -264,8 +265,8 @@ const PlanViewer = function (parameter) {
   };
 
   main.fnInitCamera = function () {
-    main.screen_width = document.getElementById(main.elemID).offsetWidth;
-    main.screen_height = document.getElementById(main.elemID).offsetHeight;
+    main.screen_width = Math.max(1, main.container.clientWidth);
+    main.screen_height = Math.max(1, main.container.clientHeight);
 
     var ASPECT = main.screen_width / main.screen_height;
 
@@ -290,6 +291,76 @@ const PlanViewer = function (parameter) {
     // main.camera.lookAt(0, 0, 0);
 
     main.camera = main.camera1;
+  };
+
+  // The drawing surface can move and resize independently of the browser window.
+  main.setPointerFromEvent = function (event) {
+    main.lastPointerPosition = { clientX: event.clientX, clientY: event.clientY };
+    const rect = main.renderer.domElement.getBoundingClientRect();
+    if (!rect.width || !rect.height) return false;
+    main.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    main.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    return event.clientX >= rect.left && event.clientX <= rect.right &&
+      event.clientY >= rect.top && event.clientY <= rect.bottom;
+  };
+
+  main.projectToOverlay = function (position) {
+    const rect = main.renderer.domElement.getBoundingClientRect();
+    const overlay = document.getElementById("controls");
+    const origin = overlay ? overlay.getBoundingClientRect() : { left: 0, top: 0 };
+    const projected = position.clone().project(main.camera);
+    return {
+      x: rect.left - origin.left + (projected.x * 0.5 + 0.5) * rect.width,
+      y: rect.top - origin.top + (projected.y * -0.5 + 0.5) * rect.height,
+    };
+  };
+
+  main.updateShapeOverlay = function () {
+    const control = main.dragObjectControl;
+    const selected = main.selectedGroup || (control && control.selectedModel);
+    if (!selected || !control || control.control_Position.style.display === "none") return;
+    selected.updateWorldMatrix(true, false);
+    selected.getWorldPosition(main.tempV);
+    const point = main.projectToOverlay(main.tempV);
+    control.setVisible(point.x, point.y);
+  };
+
+  main.rebaseDragAnchor = function () {
+    if (!main.isDragObj || main.selectedGroup || !main.settingPosSize || !main.lastPointerPosition) return;
+    const selected = main.settingPosSize.selectedModels;
+    if (!selected.length) return;
+    main.setPointerFromEvent(main.lastPointerPosition);
+    main.camera.updateMatrixWorld(true);
+    main.raycaster.setFromCamera(main.mouse, main.camera);
+    const intersection = main.raycaster.ray.intersectPlane(main.plane, new THREE.Vector3());
+    if (!intersection) return;
+    // Opening Shapes moves the viewport under a held pointer. Preserve each
+    // object's current position instead of treating that reflow as a drag.
+    main.shift = selected.map(entry => entry.data.position.clone().sub(intersection));
+    main.planeIntersect.copy(intersection);
+  };
+
+  main.resizeViewport = function () {
+    const width = Math.max(1, main.container.clientWidth);
+    const height = Math.max(1, main.container.clientHeight);
+    const pixelRatio = window.devicePixelRatio || 1;
+    if (main.screen_width !== width || main.screen_height !== height || main.renderer.getPixelRatio() !== pixelRatio) {
+      main.screen_width = width;
+      main.screen_height = height;
+      main.camera1.aspect = width / height;
+      main.camera1.updateProjectionMatrix();
+      main.camera2.left = -width / 2;
+      main.camera2.right = width / 2;
+      main.camera2.top = height / 2;
+      main.camera2.bottom = -height / 2;
+      main.camera2.updateProjectionMatrix();
+      if (main.renderer.getPixelRatio() !== pixelRatio) main.renderer.setPixelRatio(pixelRatio);
+      main.renderer.setSize(width, height);
+      if (main.renderer2) main.renderer2.setSize(width, height);
+      main.rebaseDragAnchor();
+    }
+    if (main.msmControl) main.msmControl.setViewport(main.camera, width, height, main.renderer.domElement);
+    main.updateShapeOverlay();
   };
 
   /**
@@ -423,22 +494,144 @@ const PlanViewer = function (parameter) {
     // main.controls.update();
   };
 
+  main.sharePlan = async function (embed) {
+    if (main.shareRequestPending) return;
+    main.shareRequestPending = true;
+    const buttons = document.querySelectorAll("#share-icon-button, #share-frame-button");
+    buttons.forEach((button) => {
+      button.disabled = true;
+      button.setAttribute("aria-busy", "true");
+    });
+    Swal.fire({
+      title: embed ? "Creating embed code…" : "Creating share link…",
+      text: "Preparing this floor plan for sharing.",
+      showConfirmButton: false,
+      allowOutsideClick: false,
+      allowEscapeKey: false,
+      didOpen: () => Swal.showLoading(),
+    });
+
+    const controller = new AbortController();
+    let timedOut = false;
+    const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, 30000);
+    let shareUrl;
+    try {
+      let body;
+      try {
+        body = JSON.stringify(main.scenes.getCurrentExportData());
+      } catch (error) {
+        throw new Error("This floor plan could not be prepared for sharing. Reload the plan and try again.");
+      }
+      let response;
+      let responseText;
+      try {
+        response = await fetch("upload_scene.php", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body,
+          signal: controller.signal,
+        });
+        responseText = await response.text();
+      } catch (error) {
+        throw new Error(timedOut
+          ? "The sharing request timed out. Check the server connection and try again."
+          : "Could not connect to the sharing service. Check your connection and try again.");
+      }
+
+      let result;
+      try { result = JSON.parse(responseText); } catch (error) { /* Handled below without exposing the server response. */ }
+      const serverMessages = {
+        METHOD_NOT_ALLOWED: "The server rejected the sharing request. Check that upload_scene.php accepts POST requests.",
+        INVALID_SCENE: "The scene data could not be shared. Reload the floor plan and try again.",
+        STORAGE_UNAVAILABLE: "Sharing storage is unavailable. Check that uploads_scenes exists and PHP can write to it.",
+        SAVE_FAILED: "The server could not save this plan. Check the sharing storage permissions and available disk space.",
+      };
+      if (!response.ok || !result || result.success !== true) {
+        let message = result && serverMessages[result.code];
+        const serverError = result && typeof result.error === "string" ? result.error.trim() : "";
+        // Older endpoints returned a full filesystem path as their error.
+        // Show safe human messages as text, never raw HTML or server paths.
+        if (!message && serverError && serverError.length <= 400 && !/(?:[a-z]:[\\/]|(?:^|\s)\/\S|\\\\|<[^>]+>)/i.test(serverError)) message = serverError;
+        if (!message && response.status === 404) {
+          message = "Sharing is not installed on this host. Check that upload_scene.php is deployed and PHP is enabled.";
+        } else if (!message && !response.ok) {
+          message = "The sharing server returned HTTP " + response.status + ". Check the server configuration and try again.";
+        } else if (!message && !result) {
+          message = "The sharing endpoint returned an invalid response. Check that upload_scene.php is deployed and PHP is running on this host.";
+        }
+        throw new Error(message || "The server could not save this plan. Check that the sharing storage folder exists and is writable by PHP.");
+      }
+      if (typeof result.link !== "string" || !result.link.trim()) {
+        throw new Error("The server saved the request but did not return a valid sharing link. Check the sharing service and try again.");
+      }
+      shareUrl = window.location.origin + window.location.pathname + "?shared=" + encodeURIComponent(result.link.trim());
+    } catch (error) {
+      Swal.fire({ title: "Unable to share floor plan", text: error.message, icon: "error", confirmButtonText: "Close" });
+      return;
+    } finally {
+      clearTimeout(timeout);
+      main.shareRequestPending = false;
+      buttons.forEach((button) => {
+        button.disabled = false;
+        button.removeAttribute("aria-busy");
+      });
+    }
+
+    const escapedUrl = shareUrl.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const value = embed ? '<iframe title="EventDraw floor plan" width="800" height="600" src="' + escapedUrl + '"></iframe>' : shareUrl;
+    Swal.fire({
+      title: embed ? "Embed this floor plan" : "Share plan via link",
+      input: embed ? "textarea" : "text",
+      inputValue: value,
+      inputLabel: embed ? "Iframe embed code" : "Share link",
+      inputAttributes: { readonly: "readonly", spellcheck: "false", autocapitalize: "off" },
+      customClass: {
+        popup: "share-dialog",
+        input: "share-dialog-field",
+        inputLabel: "share-dialog-label",
+        actions: "share-dialog-actions",
+        confirmButton: "share-dialog-confirm",
+        cancelButton: "share-dialog-cancel",
+      },
+      showCancelButton: true,
+      cancelButtonText: "Close",
+      confirmButtonText: "Copy",
+      reverseButtons: true,
+      focusConfirm: false,
+      didOpen: (popup) => {
+        const input = Swal.getInput();
+        input.id = embed ? "share_iframe" : "share_link";
+        popup.querySelector(".swal2-input-label").htmlFor = input.id;
+        input.focus();
+        input.select();
+        input.scrollLeft = 0;
+      },
+      preConfirm: async () => {
+        const input = Swal.getInput();
+        input.focus();
+        input.select();
+        input.scrollLeft = 0;
+        let copied = false;
+        if (window.isSecureContext && navigator.clipboard && navigator.clipboard.writeText) {
+          try { await navigator.clipboard.writeText(value); copied = true; } catch (error) { /* Fall back for restricted clipboard permissions. */ }
+        }
+        if (!copied) {
+          try { copied = document.execCommand("copy"); } catch (error) { copied = false; }
+        }
+        if (!copied) {
+          Swal.showValidationMessage("Could not copy automatically. Select the text above and copy it manually.");
+          return false;
+        }
+        return true;
+      },
+    }).then((clicked) => {
+      if (clicked.isConfirmed) Swal.fire({ title: "Copied!", icon: "success", confirmButtonText: "Close" });
+    });
+  };
+
   main.fnInitEvent = function () {
     $("#export-gltf-icon").click(() => {
-      Swal.fire({
-        title: "Save As Gltf",
-        html: `File Name <input id="gltf-file-name">`,
-        showCancelButton: true,
-        allowOutsideClick: false,
-        preConfirm: () => {
-          const fileName =
-            Swal.getPopup().querySelector("#gltf-file-name").value;
-          if (!fileName) {
-            Swal.showValidationMessage(`Please input filename`);
-          }
-          return fileName;
-        },
-      }).then((result) => {
+      CanvasExport.requestFileName("GLTF", "gltf-file-name", "gltf").then((result) => {
         if (!result.value) return;
 
         const exporter = new THREE.GLTFExporter();
@@ -452,20 +645,7 @@ const PlanViewer = function (parameter) {
     });
 
     $("#export-scene-dae-button").click(() => {
-      Swal.fire({
-        title: "Save As Obj",
-        html: `File Name <input id="dae-file-name">`,
-        showCancelButton: true,
-        allowOutsideClick: false,
-        preConfirm: () => {
-          const fileName =
-            Swal.getPopup().querySelector("#dae-file-name").value;
-          if (!fileName) {
-            Swal.showValidationMessage(`Please input filename`);
-          }
-          return fileName;
-        },
-      }).then((result) => {
+      CanvasExport.requestFileName("DAE", "dae-file-name", "dae").then((result) => {
         if (!result.value) return;
 
         const exporter = new THREE.ColladaExporter();
@@ -491,71 +671,8 @@ const PlanViewer = function (parameter) {
       });
     });
 
-    $("#share-icon-button").click(() => {
-      const exD = main.scenes.getCurrentExportData();
-      fetch("upload_scene.php", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(exD),
-      })
-        .then((response) => response.json())
-        .then(({ success, link }) => {
-          if (success) {
-            Swal.fire({
-              title: "Share Plan via link",
-              html: `<input id='share_link' type='text' style="width: 100%" value='${window.location.origin}${window.location.pathname}?shared=${link}' />`,
-              showCancelButton: false,
-              confirmButtonText: "Copy",
-              reverseButtons: false,
-            }).then((clicked) => {
-              if (clicked.isConfirmed) {
-                const copyText = document.querySelector("#share_link");
-                copyText.select();
-                document.execCommand("copy");
-
-                Swal.fire("Copied!");
-              }
-            });
-          } else {
-            Swal.fire("Failed !");
-          }
-        });
-    });
-
-    $("#share-frame-button").click(() => {
-      const exD = main.scenes.getCurrentExportData();
-      fetch("upload_scene.php", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(exD),
-      })
-        .then((response) => response.json())
-        .then(({ success, link }) => {
-          if (success) {
-            Swal.fire({
-              title: "Please copy this code snippet in html",
-              html: `<textarea id='share_iframe' style="width: 100%"><iframe title="EventDraw" width=800 height=600 src="${window.location.origin}${window.location.pathname}?shared=${link}" title="description"/></textarea>`,
-              showCancelButton: false,
-              confirmButtonText: "Copy",
-              reverseButtons: false,
-            }).then((clicked) => {
-              if (clicked.isConfirmed) {
-                const copyText = document.querySelector("#share_iframe");
-                copyText.select();
-                document.execCommand("copy");
-
-                Swal.fire("Copied!");
-              }
-            });
-          } else {
-            Swal.fire("Failed !");
-          }
-        });
-    });
+    $("#share-icon-button").click(() => { main.sharePlan(false); });
+    $("#share-frame-button").click(() => { main.sharePlan(true); });
 
     $("#export-scene-icon").click(() => {
       main.scenes.exportData("data.eventdraw");
@@ -586,8 +703,7 @@ const PlanViewer = function (parameter) {
     });
 
     const onMouseMove = (event) => {
-      main.mouse.x = (event.clientX / main.screen_width) * 2 - 1;
-      main.mouse.y = -(event.clientY / main.screen_height) * 2 + 1;
+      main.setPointerFromEvent(event);
 
       if (main.msmControl && main.msmControl.mode) {
         main.msmControl.onMouseMove(event);
@@ -624,12 +740,8 @@ const PlanViewer = function (parameter) {
 
             main.selectedGroup.updateWorldMatrix(true, false);
             main.selectedGroup.getWorldPosition(main.tempV);
-            main.tempV.project(main.camera);
-
-            const x = (main.tempV.x * 0.5 + 0.5) * main.screen_width;
-            const y = (main.tempV.y * -0.5 + 0.5) * main.screen_height;
-
-            main.dragObjectControl.setVisible(x, y);
+            const point = main.projectToOverlay(main.tempV);
+            main.dragObjectControl.setVisible(point.x, point.y);
             main.isDragObj = true;
           }
         } else if (main.dragObjectControl.getOption() === 1) {
@@ -691,6 +803,7 @@ const PlanViewer = function (parameter) {
 
     //https://jsfiddle.net/xa9uscme/1/
     const onMouseDown = (event) => {
+      if (!main.setPointerFromEvent(event)) return;
       if (main.isLock) return;
 
       if (main.msmControl && main.msmControl.mode) {
@@ -735,6 +848,11 @@ const PlanViewer = function (parameter) {
             }
             main.selectedGroup = null;
             main.isDragObj = true;
+            main.cameraControl.controls.enabled = false;
+            if (event.pointerId !== undefined) {
+              main.objectDragPointerId = event.pointerId;
+              main.renderer.domElement.setPointerCapture(event.pointerId);
+            }
           }
         }
 
@@ -753,11 +871,17 @@ const PlanViewer = function (parameter) {
     };
 
     const onMouseUp = (event) => {
+      if (main.objectDragPointerId !== null && event.pointerId !== main.objectDragPointerId) return;
+      const pointerId = main.objectDragPointerId;
+      main.objectDragPointerId = null;
+      if (pointerId !== null && main.renderer.domElement.hasPointerCapture(pointerId)) {
+        main.renderer.domElement.releasePointerCapture(pointerId);
+      }
       if (main.msmControl && main.msmControl.mode) {
         main.msmControl.onMouseUp(event);
         return;
       }
-      main.cameraControl.controls.enabled = true;
+      main.cameraControl.controls.enabled = main.cameraControl.mode !== "tour";
       main.isDragObj = false;
       main.isMouseDown = false;
       // main.cameraControl.mouseUp(event);
@@ -784,13 +908,22 @@ const PlanViewer = function (parameter) {
     );
 
     main.renderer.domElement.addEventListener("pointerup", onMouseUp, false);
-
-    document.addEventListener("contextmenu", (event) => event.preventDefault());
-    window.addEventListener("resize", (event) => {
-      main.camera.aspect = window.innerWidth / window.innerHeight;
-      main.camera.updateProjectionMatrix();
-      main.renderer.setSize(window.innerWidth, window.innerHeight);
+    const finishObjectDrag = (event) => {
+      if (main.objectDragPointerId !== null && main.objectDragPointerId === event.pointerId) onMouseUp(event);
+    };
+    main.renderer.domElement.addEventListener("pointercancel", finishObjectDrag);
+    main.renderer.domElement.addEventListener("lostpointercapture", finishObjectDrag);
+    window.addEventListener("blur", () => {
+      if (main.objectDragPointerId !== null) onMouseUp({ pointerId: main.objectDragPointerId });
     });
+
+    main.renderer.domElement.addEventListener("contextmenu", (event) => event.preventDefault());
+    window.addEventListener("resize", main.resizeViewport);
+    if (typeof ResizeObserver === "function") {
+      main.viewportObserver = new ResizeObserver(main.resizeViewport);
+      main.viewportObserver.observe(main.container);
+    }
+    main.resizeViewport();
   };
 
   main.createFloor = function (x, y) {
@@ -866,11 +999,9 @@ const PlanViewer = function (parameter) {
 
   main.fnRender = function () {
     if (main.settingWall) main.settingWall.fnUpdate();
-    main.renderer.render(main.scene, main.camera);
-
-    // main.cameraControl.controls.update(clock.getDelta());
-    // main.controls.update();
     main.cameraControl.fnRender();
+    main.updateShapeOverlay();
+    main.renderer.render(main.scene, main.camera);
     requestAnimationFrame(main.fnRender);
   };
 
@@ -1131,6 +1262,7 @@ const PlanViewer = function (parameter) {
     }
 
     main.cameraControl.setCamera(main.camera);
+    if (main.msmControl) main.msmControl.setViewport(main.camera, main.screen_width, main.screen_height, main.renderer.domElement);
   };
 
   main.test = function () {

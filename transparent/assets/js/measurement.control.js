@@ -1,10 +1,28 @@
-var MeasurementControl = function (scene, camera, width, height) {
+var MeasurementControl = function (scene, camera, width, height, viewportElement) {
 	const main = this;
 
 	main.scene = scene;
 	main.camera = camera;
 	main.width = width;
 	main.height = height;
+	main.viewportElement = viewportElement || null;
+	main.setViewport = function (nextCamera, nextWidth, nextHeight, element) {
+		main.camera = nextCamera;
+		main.width = nextWidth;
+		main.height = nextHeight;
+		if (element) main.viewportElement = element;
+	};
+	main.setPointerFromEvent = function (event) {
+		const rect = main.viewportElement ? main.viewportElement.getBoundingClientRect() : {
+			left: 0, top: 0, width: main.width, height: main.height,
+		};
+		if (!rect.width || !rect.height) return false;
+		main.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+		main.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+		main.raycaster.setFromCamera(main.mouse, main.camera);
+		return event.clientX >= rect.left && event.clientX <= rect.left + rect.width &&
+			event.clientY >= rect.top && event.clientY <= rect.top + rect.height;
+	};
 	main.raycaster = new THREE.Raycaster();
 	main.mouse = new THREE.Vector2();
 	main.isDrag = false;
@@ -197,16 +215,15 @@ var MeasurementControl = function (scene, camera, width, height) {
 	}
 	
 	main.onMouseDown = function (event) {
+		if (!main.setPointerFromEvent(event)) return;
 		main.isMouseDown = true;
 	}
 	
 	main.onMouseMove = function (event) {
-		main.mouse.x = (event.clientX / main.width) * 2 - 1;
-      	main.mouse.y = -(event.clientY / main.height) * 2 + 1;
-		main.raycaster.setFromCamera(main.mouse, main.camera);
 		if (main.isMouseDown) {
 			main.isDrag = true;
 		}
+		if (!main.setPointerFromEvent(event)) return;
 		const intersects = main.raycaster.intersectObjects(main.scene.children, true);
 		if (intersects.length > 0 && main.points[main.measurementCount] && main.points[main.measurementCount].length > 0) {
 			main.updatePreviewLine(main.points[main.measurementCount][main.points[main.measurementCount].length - 1], intersects[0].point);
@@ -232,11 +249,12 @@ var MeasurementControl = function (scene, camera, width, height) {
 	}
 	
 	main.onMouseUp = function (event) {
+		if (!main.setPointerFromEvent(event)) {
+			main.isMouseDown = false;
+			main.isDrag = false;
+			return;
+		}
 		if (!main.isDrag && event.button == 0) {
-			main.mouse.x = (event.clientX / main.width) * 2 - 1;
-			main.mouse.y = -(event.clientY / main.height) * 2 + 1;
-			main.raycaster.setFromCamera(main.mouse, main.camera);
-
 			const intersects = main.raycaster.intersectObjects(main.scene.children, true);
 			
 			if (intersects.length > 0) {

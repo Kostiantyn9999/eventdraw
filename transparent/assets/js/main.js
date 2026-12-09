@@ -85,26 +85,7 @@ document.addEventListener("DOMContentLoaded", function () {
   //   // });
   // });
 
-  let hoverTimeout = null;
-  $(document)
-    .on("mouseover", ".square-button[data-title]", function (e) {
-      if (
-        !$("#tutorial").hasClass("show") ||
-        ($("#tutorial").attr("topic") !== "tour2" &&
-          $("#tutorial").attr("topic") !== "360" &&
-          $("#tutorial").attr("topic") !== "2D")
-      ) {
-        $(".square-button[data-title].hover").removeClass("hover");
-        $(this).addClass("hover");
-        clearTimeout(hoverTimeout);
-        hoverTimeout = setTimeout(function () {
-          $(".square-button[data-title].hover").removeClass("hover");
-        }, 3000);
-      }
-    })
-    .on("mouseout", ".square-button[data-title]", function (e) {
-      $(this).removeClass("hover");
-    });
+  // Viewport-positioned tooltips are managed by transparent-theme.js.
 });
 
 function launchIntoFullscreen(element) {

@@ -103,7 +103,7 @@ var SettingWall = function (parameter1, parameter2, model) {
         main.artRemove(fileName);
         artElement.remove();
         if ($(main.artTextureElement).find(".wall-color-element").length == 0) {
-          $(main.artTextureElement).html("No Image");
+          $(main.artTextureElement).html('<p class="media-empty">No images uploaded</p>');
         }
       });
     } else if (type === 1) {
@@ -138,7 +138,7 @@ var SettingWall = function (parameter1, parameter2, model) {
         main.artRemove(fileName);
         videoElement.remove();
         if ($(main.videoTextureElement).find(".wall-color-element").length == 0) {
-          $(main.videoTextureElement).html("No Video");
+          $(main.videoTextureElement).html('<p class="media-empty">No videos uploaded</p>');
         }
       });
     }
@@ -210,16 +210,15 @@ var SettingWall = function (parameter1, parameter2, model) {
         layout: "hex",
         submit: 0,
         colorScheme: "light",
+        color: main.texture.value,
         onChange: function (hsb, hex, rgb) {
-          $("#wall-picker")
-            .val(hex)
-            .css("border-color", "#" + hex);
           main.onChangedWallTexture.fire(0, { r: rgb.r, g: rgb.g, b: rgb.b });
         },
       })
       .keyup(function () {
-        $(this).colpickSetColor(this.value);
+        if (typeof this.value === "string") $(this).colpickSetColor(this.value);
       });
+    TransparentPickers.syncSolid("#wall-picker", main.texture.value);
 
     $("#btn-reset-Wall").click(() => {
       main.onChangedWallTexture.fire(0, { r: 214, g: 214, b: 214 });
@@ -245,7 +244,7 @@ var SettingWall = function (parameter1, parameter2, model) {
         min: [0],
         max: [1],
       },
-      connect: true,
+      connect: [true, false],
     });
 
     handlesSlider.noUiSlider.set(0.15);
@@ -588,6 +587,7 @@ var SettingWall = function (parameter1, parameter2, model) {
   };
 
   main.fnChangeTextureRGB = function (r, g, b) {
+    TransparentPickers.syncSolid("#wall-picker", { r, g, b });
     main.wallModels.forEach((wallGroup) => {
       wallGroup.children.forEach((wall) => {
         if (wall.isMesh) {
@@ -609,6 +609,7 @@ var SettingWall = function (parameter1, parameter2, model) {
   };
 
   main.fnChangeTextureImage = function (path) {
+    TransparentPickers.syncSolid("#wall-picker", "ffffff");
     const TEXTURE_SIZE = 300;
 
     var texture = new THREE.TextureLoader().load("assets/" + path);

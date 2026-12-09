@@ -62,15 +62,13 @@ var SettingFloor = function (scene, msmControl) {
         layout: "hex",
         submit: 0,
         colorScheme: "light",
+        color: "ffffff",
         onChange: function (hsb, hex, rgb) {
-          $("#floor-picker")
-            .val(hex)
-            .css("border-color", "#" + hex);
           main.onChangedFloorTexture.fire(rgb);
         },
       })
       .keyup(function () {
-        $(this).colpickSetColor(this.value);
+        if (typeof this.value === "string") $(this).colpickSetColor(this.value);
       });
 
     // floor opacity slider
@@ -81,7 +79,7 @@ var SettingFloor = function (scene, msmControl) {
         min: [0],
         max: [1],
       },
-      connect: true,
+      connect: [true, false],
     });
 
     handlesSlider.noUiSlider.set(1);
@@ -99,7 +97,7 @@ var SettingFloor = function (scene, msmControl) {
         min: [0],
         max: [100],
       },
-      connect: true,
+      connect: [true, false],
     });
 
     handlesDimTextSlider.noUiSlider.set(20);
@@ -156,6 +154,7 @@ var SettingFloor = function (scene, msmControl) {
 
   main.fnChangeTexture = (value) => {
     const { r, g, b } = value;
+    TransparentPickers.syncSolid("#floor-picker", value);
 
     if (main.plane) {
       main.plane.material.color = new THREE.Color().setRGB(
@@ -179,6 +178,7 @@ var SettingFloor = function (scene, msmControl) {
       main.plane.material.map = null;
     }
     main.plane.material.needsUpdate = true;
+    TransparentPickers.syncSolid("#floor-picker", main.plane.material.color.getHexString());
   };
 
   main.setFloorObject = function (model, cw, ch, texture) {
@@ -186,6 +186,7 @@ var SettingFloor = function (scene, msmControl) {
     main.cw = cw;
     main.ch = ch;
     main.planeTexture = texture;
+    TransparentPickers.syncSolid("#floor-picker", model.material.color.getHexString());
   };
 
   main.moveArt = function (raycaster, activedArt, cx, cy) {

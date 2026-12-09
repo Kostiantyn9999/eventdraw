@@ -27,314 +27,117 @@ var CameraControl = function (scene, camera, controls, engine) {
     this.mesh = mesh;
     scene.add(this.mesh);
 
-    $("#orbit-up").on({
-      mousedown: function () {
-        $(this).data(
-          "timer",
-          setInterval(function () {
-            const direction = new THREE.Vector3();
-            main.camera.getWorldDirection(direction);
-            direction.y = 0;
-            direction.normalize();
-
-            // var initVec = main.camera.position.clone();
-            // main.camera.translateY( 10 );
-            // var afterVec = main.camera.position.clone();
-            // main.lookPoint.add(afterVec.sub(initVec));
-            // main.controls.target.copy(main.lookPoint);
-            // main.controls.update();
-            // main.camera.updateProjectionMatrix();
-
-            // const direction = new THREE.Vector3;
-            // main.camera.getWorldDirection(direction);
-            // console.log(direction);
-            // direction.projectOnPlane(new THREE.Vector3(0, 1, 0));
-            // main.camera.position.add( direction.multiplyScalar(10) );
-            // main.lookPoint.add(direction.multiplyScalar(10));
-            // main.controls.target.copy(main.lookPoint);
-
-            // main.controls.update();
-            // main.camera.updateProjectionMatrix();
-
-            // console.log(direction.multiplyScalar(5));
-
-            // Enable All Up/Down Direction
-            var moveVector = direction.multiplyScalar(10);
-
-            main.lookPoint.copy(main.controls.target);
-            main.lookPoint.add(moveVector);
-
-            main.camera.position.copy(main.camera.position.add(moveVector));
-            main.controls.target.copy(main.lookPoint);
-            main.camera.updateProjectionMatrix();
-
-            // Disable Up/Down Direction
-            if (main.controls.enabled) main.controls.update();
-          }, 100)
-        );
-      },
-      mouseup: function () {
-        clearTimeout($(this).data("timer"));
-      },
-      mouseout: function () {
-        clearTimeout($(this).data("timer"));
-      },
-      mouseleave: function () {
-        clearTimeout($(this).data("timer"));
-      },
+    // Shared press-and-hold behavior for mouse, touch, pen and keyboard buttons.
+    let activeNavigation = null;
+    const stopNavigation = () => {
+      if (!activeNavigation) return;
+      const active = activeNavigation;
+      activeNavigation = null;
+      clearInterval(active.timer);
+      active.button.classList.remove("is-pressed");
+      if (active.pointerId !== undefined && active.button.hasPointerCapture(active.pointerId)) {
+        active.button.releasePointerCapture(active.pointerId);
+      }
+    };
+    const startNavigation = (button, action, pointerId, key) => {
+      stopNavigation();
+      button.classList.add("is-pressed");
+      action();
+      activeNavigation = { button, pointerId, key, timer: setInterval(action, 100) };
+    };
+    const pan = (forwardStep, rightStep) => {
+      const forward = new THREE.Vector3();
+      main.camera.getWorldDirection(forward);
+      forward.y = 0;
+      forward.normalize();
+      const right = forward.clone().cross(new THREE.Vector3(0, 1, 0));
+      const movement = forward.multiplyScalar(forwardStep).add(right.multiplyScalar(rightStep));
+      main.lookPoint.copy(main.controls.target).add(movement);
+      main.camera.position.add(movement);
+      main.controls.target.copy(main.lookPoint);
+      main.camera.updateProjectionMatrix();
+      if (main.controls.enabled) main.controls.update();
+    };
+    const rotate = angle => {
+      if (!main.controls.enabled) return;
+      // rotateLeft is private in our bundled OrbitControls; rotate its camera offset instead.
+      const offset = main.camera.position.clone().sub(main.controls.target);
+      offset.applyAxisAngle(main.camera.up.clone().normalize(), -angle);
+      main.camera.position.copy(main.controls.target).add(offset);
+      main.controls.update();
+    };
+    const zoom = increment => {
+      main.camera.zoom = THREE.MathUtils.clamp(main.camera.zoom + increment, 0.1, 10);
+      main.camera.updateProjectionMatrix();
+    };
+    const actions = {
+      "orbit-up": () => pan(10, 0),
+      "orbit-down": () => pan(-10, 0),
+      "orbit-left": () => pan(0, -10),
+      "orbit-right": () => pan(0, 10),
+      "orbit-rot-left": () => rotate(0.01),
+      "orbit-rot-right": () => rotate(-0.01),
+      "orbit-zoom-in": () => zoom(0.1),
+      "orbit-zoom-out": () => zoom(-0.1),
+    };
+    Object.entries(actions).forEach(([id, action]) => {
+      const button = document.getElementById(id);
+      if (!button) return;
+      button.addEventListener("pointerdown", event => {
+        if (event.button !== 0 || event.isPrimary === false) return;
+        event.preventDefault();
+        event.stopPropagation();
+        button.focus({ preventScroll: true });
+        startNavigation(button, action, event.pointerId);
+        button.setPointerCapture(event.pointerId);
+      });
+      button.addEventListener("lostpointercapture", () => {
+        if (activeNavigation && activeNavigation.button === button) stopNavigation();
+      });
+      button.addEventListener("keydown", event => {
+        if (event.key !== " " && event.key !== "Enter") return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.repeat) return;
+        startNavigation(button, action, undefined, event.key);
+      });
+      button.addEventListener("keyup", event => {
+        if (event.key === " " || event.key === "Enter") event.preventDefault();
+      });
+      button.addEventListener("blur", () => {
+        if (activeNavigation && activeNavigation.button === button) stopNavigation();
+      });
+      button.addEventListener("click", event => {
+        event.stopPropagation();
+        // Pointer and keyboard holds already acted; allow assistive-tech activation.
+        if (event.detail === 0 && !activeNavigation) action();
+      });
     });
-
-    $("#orbit-right").on({
-      mousedown: function () {
-        $(this).data(
-          "timer",
-          setInterval(function () {
-            // main.lookPoint.copy(main.controls.target);
-            // main.lookPoint.add(new THREE.Vector3(10, 0, 0));
-
-            // // main.mesh.position.copy(main.lookPoint);
-            // main.camera.position.copy(main.camera.position.add(new THREE.Vector3(10, 0, 0)));
-            // main.controls.target.copy(main.lookPoint);
-            // main.camera.updateProjectionMatrix();
-
-            // const direction = new THREE.Vector3;
-            // main.camera.getWorldDirection(direction);
-
-            // var axis = new THREE.Vector3( 0, 1, 0 );
-            // var angle = Math.PI / 2;
-            // direction.applyAxisAngle( axis, angle );
-
-            // // console.log(angle);
-            // main.camera.position.copy(direction.addScaledVector(10))
-            // /** Get Camera direction vector */
-            // // var vector = new THREE.Vector3( 0, 0, - 1 );
-            // // vector.applyQuaternion( main.camera.quaternion );
-            // var initVec = main.camera.position.clone();
-            // main.camera.translateX( 10 );
-            // var afterVec = main.camera.position.clone();
-            // main.lookPoint.add(afterVec.sub(initVec));
-            // main.controls.target.copy(main.lookPoint);
-            // main.camera.updateProjectionMatrix();
-
-            // if (main.controls.enabled) main.controls.update();
-
-            const direction = new THREE.Vector3();
-            main.camera.getWorldDirection(direction);
-            direction.y = 0;
-            direction.normalize();
-            direction.cross(new THREE.Vector3(0, -1, 0));
-
-            var moveVec = direction.multiplyScalar(10);
-            main.lookPoint.copy(main.controls.target);
-            main.lookPoint.sub(moveVec);
-
-            // main.mesh.position.copy(main.lookPoint);
-            main.camera.position.copy(main.camera.position.sub(moveVec));
-            main.controls.target.copy(main.lookPoint);
-            main.camera.updateProjectionMatrix();
-
-            if (main.controls.enabled) main.controls.update();
-          }, 100)
-        );
-      },
-      mouseup: function () {
-        clearTimeout($(this).data("timer"));
-      },
-      mouseout: function () {
-        clearTimeout($(this).data("timer"));
-      },
-      mouseleave: function () {
-        clearTimeout($(this).data("timer"));
-      },
+    const stopPointerNavigation = event => {
+      if (activeNavigation && activeNavigation.pointerId === event.pointerId) stopNavigation();
+    };
+    window.addEventListener("pointerup", stopPointerNavigation, true);
+    window.addEventListener("pointercancel", stopPointerNavigation, true);
+    window.addEventListener("keyup", event => {
+      if (activeNavigation && activeNavigation.key === event.key) {
+        event.preventDefault();
+        stopNavigation();
+      }
+    }, true);
+    window.addEventListener("blur", stopNavigation);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) stopNavigation();
     });
-
-    $("#orbit-left").on({
-      mousedown: function () {
-        $(this).data(
-          "timer",
-          setInterval(function () {
-            // var initVec = main.camera.position.clone();
-            // main.camera.translateX( -10 );
-            // var afterVec = main.camera.position.clone();
-            // main.lookPoint.add(afterVec.sub(initVec));
-            // main.controls.target.copy(main.lookPoint);
-            // main.camera.updateProjectionMatrix();
-
-            // if (main.controls.enabled) main.controls.update();
-
-            const direction = new THREE.Vector3();
-            main.camera.getWorldDirection(direction);
-            direction.y = 0;
-            direction.normalize();
-            direction.cross(new THREE.Vector3(0, 1, 0));
-
-            // const origin = new THREE.Vector3( 2, 2, 2 );
-            // const length = 10;
-            // const hex = 0xffff00;
-
-            // const arrowHelper = new THREE.ArrowHelper( direction, origin, length, hex );
-            // scene.add( arrowHelper );
-
-            var moveVec = direction.multiplyScalar(10);
-            main.lookPoint.copy(main.controls.target);
-            main.lookPoint.sub(moveVec);
-
-            // main.mesh.position.copy(main.lookPoint);
-            main.camera.position.copy(main.camera.position.sub(moveVec));
-            main.controls.target.copy(main.lookPoint);
-            main.camera.updateProjectionMatrix();
-
-            if (main.controls.enabled) main.controls.update();
-          }, 100)
-        );
-      },
-      mouseup: function () {
-        clearTimeout($(this).data("timer"));
-      },
-      mouseout: function () {
-        clearTimeout($(this).data("timer"));
-      },
-      mouseleave: function () {
-        clearTimeout($(this).data("timer"));
-      },
-    });
-
-    $("#orbit-down").on({
-      mousedown: function () {
-        $(this).data(
-          "timer",
-          setInterval(function () {
-            const direction = new THREE.Vector3();
-            main.camera.getWorldDirection(direction);
-
-            direction.y = 0;
-
-            //normalize the direction vector (convert to vector of length 1)
-            direction.normalize();
-
-            // const origin = new THREE.Vector3( 2, 2, 2 );
-            // const length = 10;
-            // const hex = 0xffff00;
-
-            // const arrowHelper = new THREE.ArrowHelper( direction, origin, length, hex );
-            // scene.add( arrowHelper );
-
-            const moveVec = direction.multiplyScalar(10);
-            main.lookPoint.copy(main.controls.target);
-            main.lookPoint.sub(moveVec);
-
-            // main.mesh.position.copy(main.lookPoint);
-            main.camera.position.copy(main.camera.position.sub(moveVec));
-            main.controls.target.copy(main.lookPoint);
-            main.camera.updateProjectionMatrix();
-
-            if (main.controls.enabled) main.controls.update();
-          }, 100)
-        );
-      },
-      mouseup: function () {
-        clearTimeout($(this).data("timer"));
-      },
-      mouseout: function () {
-        clearTimeout($(this).data("timer"));
-      },
-      mouseleave: function () {
-        clearTimeout($(this).data("timer"));
-      },
-    });
-
-    $("#orbit-rot-left").on({
-      mousedown: function () {
-        $(this).data(
-          "timer",
-          setInterval(function () {
-            if (main.controls.enabled) {
-              main.controls.rotateLeft(0.01);
-              main.controls.update();
-            } else {
-            }
-          }, 100)
-        );
-      },
-      mouseup: function () {
-        clearTimeout($(this).data("timer"));
-      },
-      mouseout: function () {
-        clearTimeout($(this).data("timer"));
-      },
-      mouseleave: function () {
-        clearTimeout($(this).data("timer"));
-      },
-    });
-
-    $("#orbit-rot-right").on({
-      mousedown: function () {
-        $(this).data(
-          "timer",
-          setInterval(function () {
-            if (main.controls.enabled) {
-              main.controls.rotateLeft(-0.01);
-              main.controls.update();
-            } else {
-            }
-          }, 100)
-        );
-      },
-      mouseup: function () {
-        clearTimeout($(this).data("timer"));
-      },
-      mouseout: function () {
-        // console.log("mouseout");
-        clearTimeout($(this).data("timer"));
-      },
-      mouseleave: function () {
-        // console.log("mouseleave");
-        clearTimeout($(this).data("timer"));
-      },
-    });
-
-    $("#orbit-zoom-in").on({
-      mousedown: function () {
-        $(this).data(
-          "timer",
-          setInterval(function () {
-            // main.camera.fov = main.camera.fov;
-            main.camera.zoom += 0.1;
-            main.camera.updateProjectionMatrix();
-          }, 100)
-        );
-      },
-      mouseup: function () {
-        clearTimeout($(this).data("timer"));
-      },
-      mouseout: function () {
-        clearTimeout($(this).data("timer"));
-      },
-      mouseleave: function () {
-        clearTimeout($(this).data("timer"));
-      },
-    });
-
-    $("#orbit-zoom-out").on({
-      mousedown: function () {
-        $(this).data(
-          "timer",
-          setInterval(function () {
-            // main.camera.fov = main.camera.fov;
-            main.camera.zoom -= 0.1;
-            main.camera.updateProjectionMatrix();
-          }, 100)
-        );
-      },
-      mouseup: function () {
-        clearTimeout($(this).data("timer"));
-      },
-      mouseout: function () {
-        clearTimeout($(this).data("timer"));
-      },
-      mouseleave: function () {
-        clearTimeout($(this).data("timer"));
-      },
+    const resetButton = document.getElementById("orbit-reset");
+    if (resetButton) resetButton.addEventListener("pointerdown", event => event.stopPropagation());
+    if (resetButton) resetButton.addEventListener("click", event => {
+      event.stopPropagation();
+      stopNavigation();
+      if (main.mode === "tour") main.setMode("360");
+      if (typeof TweenLite !== "undefined" && TweenLite.killTweensOf) TweenLite.killTweensOf(main.camera.position);
+      main.controls.reset();
+      main.lookPoint.copy(main.controls.target);
+      main.camera.updateProjectionMatrix();
     });
 
     /** Action
@@ -347,6 +150,7 @@ var CameraControl = function (scene, camera, controls, engine) {
     $(document).keypress((event) => {
       // console.log(event.which);
       if (this.mode !== "tour") return;
+      if (event.target && (event.target.isContentEditable || (event.target.closest && event.target.closest("input, textarea, select, button, [role='textbox']")))) return;
       switch (event.which) {
         // keyboard W
         case 119:
@@ -448,6 +252,7 @@ var CameraControl = function (scene, camera, controls, engine) {
 
   main.setMode = function (mode) {
     if (mode === "views") {
+      $(".sidebar").css("width", "0");
       document.getElementById("setting-views").style.width = "250px";
     } else {
       this.mode = mode;
@@ -460,10 +265,11 @@ var CameraControl = function (scene, camera, controls, engine) {
   };
 
   main.resetView = function (mode) {
+    if (main.clearTourListeners) {
+      main.clearTourListeners();
+      main.clearTourListeners = null;
+    }
     if (this.mode === "360") {
-      document.removeEventListener("pointerdown", main.tempfunc);
-      document.removeEventListener("wheel", main.tempFunc2);
-
       main.camera.position.copy(main.backTemp.clone());
 
       TweenLite.to(main.camera.position, 2, {
@@ -480,7 +286,9 @@ var CameraControl = function (scene, camera, controls, engine) {
 
       main.controls.enabled = true;
     } else if (this.mode === "tour") {
+      const viewport = main.engine.renderer.domElement;
       let isUserInteracting = false,
+        activePointerId = null,
         onPointerDownMouseX = 0,
         onPointerDownMouseY = 0,
         lon = 0,
@@ -506,21 +314,28 @@ var CameraControl = function (scene, camera, controls, engine) {
         },
       });
 
-      document.addEventListener("pointerdown", onPointerDown, false);
-      document.addEventListener("wheel", onDocumentMouseWheel);
+      viewport.addEventListener("pointerdown", onPointerDown, false);
+      viewport.addEventListener("wheel", onDocumentMouseWheel, { passive: false });
+      window.addEventListener("blur", stopTourPointer);
 
-      main.tempfunc = onPointerDown;
-      main.tempfunc2 = onDocumentMouseWheel;
+      main.clearTourListeners = () => {
+        viewport.removeEventListener("pointerdown", onPointerDown);
+        viewport.removeEventListener("wheel", onDocumentMouseWheel);
+        window.removeEventListener("blur", stopTourPointer);
+        stopTourPointer();
+      };
 
       function onPointerDown(event) {
-        if (event.isPrimary === false) return;
+        if (event.isPrimary === false || event.button !== 0) return;
         isUserInteracting = true;
+        activePointerId = event.pointerId;
         onPointerDownMouseX = event.clientX;
         onPointerDownMouseY = event.clientY;
         onPointerDownLon = lon;
         onPointerDownLat = lat;
         document.addEventListener("pointermove", onPointerMove);
         document.addEventListener("pointerup", onPointerUp);
+        document.addEventListener("pointercancel", onPointerUp);
       }
 
       function onPointerMove(event) {
@@ -537,7 +352,12 @@ var CameraControl = function (scene, camera, controls, engine) {
         // const z = 500 * Math.sin(phi) * Math.sin(theta);
         //
         // main.camera.lookAt(x, y, z);
-        if (event.isPrimary === false) return;
+        if (event.isPrimary === false || !isUserInteracting || event.pointerId !== activePointerId) return;
+        const rect = viewport.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) {
+          stopTourPointer();
+          return;
+        }
 
         lon = (onPointerDownMouseX - event.clientX) * -0.001;
         onPointerDownMouseX = event.clientX;
@@ -547,13 +367,20 @@ var CameraControl = function (scene, camera, controls, engine) {
       }
 
       function onPointerUp(event) {
-        if (event.isPrimary === false) return;
+        if (event.isPrimary === false || event.pointerId !== activePointerId) return;
+        stopTourPointer();
+      }
+
+      function stopTourPointer() {
         isUserInteracting = false;
+        activePointerId = null;
         document.removeEventListener("pointermove", onPointerMove);
         document.removeEventListener("pointerup", onPointerUp);
+        document.removeEventListener("pointercancel", onPointerUp);
       }
 
       function onDocumentMouseWheel(event) {
+        event.preventDefault();
         const fov = main.camera.fov + event.deltaY * 0.05;
         main.camera.fov = THREE.MathUtils.clamp(fov, 10, 75);
         main.camera.updateProjectionMatrix();

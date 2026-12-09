@@ -120,9 +120,8 @@ var SettingBackground = function () {
         layout: "hex",
         submit: 0,
         colorScheme: "light",
+        color: "ffffff",
         onChange: function (hsb, hex, rgb) {
-          $("#background-picker button div").css("background", "#" + hex);
-
           main.colorType = "solid";
           main.colorArray = [{ color: `#${hex}` }];
 
@@ -133,7 +132,7 @@ var SettingBackground = function () {
         },
       })
       .keyup(function () {
-        $(this).colpickSetColor(this.value);
+        if (typeof this.value === "string") $(this).colpickSetColor(this.value);
       });
 
     var xncolorpicker = new XNColorPicker({
@@ -167,9 +166,12 @@ var SettingBackground = function () {
         // linear-gradient(0.0deg,rgba(185,110,235,1) 0.0,rgba(255,193,5,1) 51.0%)
       },
     });
+    main.gradientPicker = xncolorpicker;
+    TransparentPickers.registerGradient(xncolorpicker, document.getElementById("background-gradient-picker"));
 
     $("#btn-reset-background").click(() => {
       this.newOnBackground.fire(main.defaultColor);
+      TransparentPickers.syncSolid("#background-picker", "ffffff");
     });
 
     this.fireOnBackground(this._fnOnBackground);
@@ -186,6 +188,49 @@ var SettingBackground = function () {
 
   main._fnOnBackground = (backgroundStyle) => {
     document.body.style.background = backgroundStyle;
+    if (backgroundStyle.indexOf("gradient(") !== -1) {
+      // Presets, Reset and imported plans also need to update the gradient
+      // button and the colour the plugin restores the next time it opens.
+      const picker = main.gradientPicker;
+      const previous = {
+        lastColor: picker.lastColor,
+        gradientColor: picker.gradientColor,
+        currentColorType: picker.currentColorType,
+        color: picker.color,
+        gradientIndex: picker.gradientIndex,
+      };
+      try {
+        // XN splits gradient stops on commas after masking rgba()/hsla().
+        // Normalize saved rgb()/hsl() stops through the browser first; this
+        // also accepts modern space-separated colour syntax without changing
+        // the actual background CSS that the browser already rendered.
+        const colorParser = document.createElement("canvas").getContext("2d");
+        const pickerStyle = backgroundStyle.replace(/\b(?:rgba?|hsla?)\([^)]*\)/gi, function (color) {
+          colorParser.fillStyle = color;
+          return colorParser.fillStyle;
+        });
+        if (picker.dom) {
+          picker.setColor(pickerStyle);
+        } else {
+          picker.lastColor = pickerStyle;
+          picker.initColorFormat(pickerStyle, true);
+          picker.changeCurColorDom();
+        }
+        main.colorType = "linear-gradient";
+        main.colorArray = picker.gradientColor.arry.colors;
+        main.angle = picker.gradientColor.arry.angle;
+      } catch (error) {
+        // Older picker code cannot represent every CSS colour function.
+        // Keep a valid saved background from interrupting the rest of loading.
+        Object.assign(picker, previous);
+        picker.curcolordom.style.background = backgroundStyle;
+      }
+    } else {
+      const hex = new THREE.Color(backgroundStyle).getHexString();
+      main.colorType = "solid";
+      main.colorArray = [{ color: "#" + hex }];
+      TransparentPickers.syncSolid("#background-picker", hex);
+    }
   };
 
   main.init();

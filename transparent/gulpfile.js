@@ -40,6 +40,7 @@ gulp.task("compress-js", function () {
       "assets/js/core/colorpicker.js",
       "assets/js/core/xncolorpicker.min.js",
       "assets/plugins/colpick/js/colpick.js",
+      "assets/js/transparent-pickers.js",
       "assets/js/Util.js",
       "assets/js/floorplaner.js",
       "assets/js/items/item.js",
@@ -75,6 +76,7 @@ gulp.task("compress-js", function () {
       "assets/js/setting.environment.js",
       "assets/js/engine.js",
       "assets/js/main.js",
+      "assets/js/transparent-theme.js",
     ])
     .pipe(concat("bundle.js"))
     .pipe(uglify().on("error", function (e) {
@@ -94,6 +96,7 @@ gulp.task("compress-css", function () {
       "assets/css/jsTree/default/style.min.css",
       "assets/css/style.css",
       "assets/css/control.css",
+      "assets/css/transparent-theme.css",
     ])
     .pipe(concat("stylesheet.css"))
     .pipe(gulp.dest("dist/css"))
@@ -103,21 +106,25 @@ gulp.task("compress-css", function () {
 gulp.task("copyToServer", function () {
   const indexHtml = gulp
     .src("index.html")
-    .pipe(gulp.dest("C:/WorkSpace/eventdraw/test"))
+    .pipe(gulp.dest("C:/WorkSpace/eventdraw-group/test"))
     .pipe(browserSync.stream());
 
   const bundleJs = gulp
     .src("dist/js/bundle.js")
-    .pipe(gulp.dest("C:/WorkSpace/eventdraw/test/assets/js"))
+    .pipe(gulp.dest("C:/WorkSpace/eventdraw-group/test/assets/js"))
     .pipe(browserSync.stream());
 
   const stylesheetCss = gulp
     .src("dist/css/stylesheet.css")
-    .pipe(gulp.dest("C:/WorkSpace/eventdraw/test/assets/css"))
+    .pipe(gulp.dest("C:/WorkSpace/eventdraw-group/test/assets/css"))
     .pipe(browserSync.stream());
 
+  const shareHandler = gulp
+    .src("upload_scene.php")
+    .pipe(gulp.dest("C:/WorkSpace/eventdraw-group/test"));
+
   // Merge all streams into one
-  return merge(indexHtml, bundleJs, stylesheetCss);
+  return merge(indexHtml, bundleJs, stylesheetCss, shareHandler);
 });
 
 // Default task

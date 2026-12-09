@@ -22,19 +22,7 @@ var CanvasExport = function (parameter) {
   };
 
   main.downloadPNG = function () {
-    Swal.fire({
-      title: "Save As JPG",
-      html: `File Name <input id="png-file-name">`,
-      showCancelButton: true,
-      allowOutsideClick: false,
-      preConfirm: () => {
-        const fileName = Swal.getPopup().querySelector("#png-file-name").value;
-        if (!fileName) {
-          Swal.showValidationMessage(`Please input filename`);
-        }
-        return fileName;
-      },
-    }).then((result) => {
+    CanvasExport.requestFileName("PNG", "png-file-name", "png").then((result) => {
       if (!result.value) return;
 
       let downloadLink = document.createElement("a");
@@ -88,19 +76,7 @@ var CanvasExport = function (parameter) {
   };
 
   main.downloadJPG = function () {
-    Swal.fire({
-      title: "Save As JPG",
-      html: `File Name <input id="jpg-file-name">`,
-      showCancelButton: true,
-      allowOutsideClick: false,
-      preConfirm: () => {
-        const fileName = Swal.getPopup().querySelector("#jpg-file-name").value;
-        if (!fileName) {
-          Swal.showValidationMessage(`Please input filename`);
-        }
-        return fileName;
-      },
-    }).then((result) => {
+    CanvasExport.requestFileName("JPEG", "jpg-file-name", "jpeg").then((result) => {
       if (!result.value) return;
 
       let downloadLink = document.createElement("a");
@@ -153,19 +129,7 @@ var CanvasExport = function (parameter) {
   }
 
   main.downloadPdf = function () {
-    Swal.fire({
-      title: "Save As PDF",
-      html: `File Name <input id="pdf-file-name">`,
-      showCancelButton: true,
-      allowOutsideClick: false,
-      preConfirm: () => {
-        const fileName = Swal.getPopup().querySelector("#pdf-file-name").value;
-        if (!fileName) {
-          Swal.showValidationMessage(`Please input filename`);
-        }
-        return fileName;
-      },
-    }).then((result) => {
+    CanvasExport.requestFileName("PDF", "pdf-file-name", "pdf").then((result) => {
       if (!result.value) return;
       const canvas = document.querySelector("canvas");
       const imgData = canvas.toDataURL("image/jpeg", 1.0);
@@ -182,4 +146,66 @@ var CanvasExport = function (parameter) {
   };
 
   main.fnInit();
+};
+
+// Keep the same naming interaction for image, document and 3D exports.
+CanvasExport.requestFileName = function (format, inputId, extension) {
+  const hintId = inputId + "-hint";
+  const suffix = new RegExp("\\.(?:" + (extension === "jpeg" ? "jpe?g" : extension) + ")$", "i");
+  return Swal.fire({
+    title: "Download " + format,
+    html: `<div class="export-field">
+      <label for="${inputId}">File name</label>
+      <div class="export-filename-row">
+        <input id="${inputId}" type="text" autocomplete="off" placeholder="Floor plan" aria-describedby="${hintId}"/>
+        <span class="export-extension" aria-hidden="true">.${extension}</span>
+      </div>
+      <p class="export-hint" id="${hintId}">The .${extension} extension is added automatically.</p>
+    </div>`,
+    customClass: {
+      popup: "export-dialog",
+      htmlContainer: "export-dialog-content",
+      actions: "export-dialog-actions",
+      confirmButton: "export-dialog-confirm",
+      cancelButton: "export-dialog-cancel",
+    },
+    showCancelButton: true,
+    confirmButtonText: "Download",
+    cancelButtonText: "Cancel",
+    reverseButtons: true,
+    focusConfirm: false,
+    allowOutsideClick: false,
+    didOpen: (popup) => {
+      const input = popup.querySelector("#" + inputId);
+      input.focus();
+      input.select();
+      input.addEventListener("input", () => {
+        Swal.resetValidationMessage();
+        input.removeAttribute("aria-invalid");
+        input.setAttribute("aria-describedby", hintId);
+      });
+      // This is a custom field, so handle its Enter key without depending on
+      // SweetAlert's built-in input option or allowing a second confirmation.
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !event.isComposing) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!event.repeat) Swal.clickConfirm();
+        }
+      });
+    },
+    preConfirm: () => {
+      const input = Swal.getPopup().querySelector("#" + inputId);
+      let fileName = input.value.trim();
+      while (suffix.test(fileName)) fileName = fileName.replace(suffix, "").trim();
+      if (!fileName) {
+        Swal.showValidationMessage("Enter a file name.");
+        input.setAttribute("aria-invalid", "true");
+        input.setAttribute("aria-describedby", hintId + " swal2-validation-message");
+        input.focus();
+        return false;
+      }
+      return fileName;
+    },
+  });
 };

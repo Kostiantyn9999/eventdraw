@@ -28,7 +28,7 @@ var ShapeControl = function () {
         min: [0],
         max: [1000],
       },
-      connect: true,
+      connect: [true, false],
       // tooltips: true,
     });
 
